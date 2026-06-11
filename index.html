@@ -126,6 +126,9 @@
   .result .say span{color:var(--apricot)}
   .result.empty .syl{color:var(--line);font-weight:700}
   .result.empty .say{color:var(--muted);font-weight:500;font-size:14px}
+  .result:not(.empty){cursor:pointer}
+  .result .say .spk{vertical-align:-2px;margin-left:6px;opacity:.55}
+  .result:not(.empty):hover .say .spk{opacity:.95}
   .picker-label{font-family:"Space Grotesk";font-weight:500;letter-spacing:.14em;text-transform:uppercase;font-size:11px;opacity:.55;margin:0 0 10px}
   .chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:22px}
   .chip{
@@ -175,21 +178,21 @@
   <!-- CONSONANTES -->
   <section class="con">
     <div class="sec-head"><span class="num">1</span><h2>Consonantes <span class="ko">자음</span></h2></div>
-    <p class="sec-sub">Son el inicio de cada sílaba. Toca una para escucharla mentalmente con su ejemplo en español.</p>
+    <p class="sec-sub">Son el inicio de cada sílaba. Toca una para <b>escuchar su sonido</b> 🔊 (suena junto a la vocal ㅏ).</p>
     <div class="grid" id="conGrid"></div>
   </section>
 
   <!-- VOCALES -->
   <section class="vow">
     <div class="sec-head"><span class="num">2</span><h2>Vocales <span class="ko">모음</span></h2></div>
-    <p class="sec-sub">Acompañan a la consonante. La línea larga vertical u horizontal te dice hacia dónde se escribe.</p>
+    <p class="sec-sub">Acompañan a la consonante. La línea larga vertical u horizontal te dice hacia dónde se escribe. Toca una para <b>escucharla</b> 🔊.</p>
     <div class="grid" id="vowGrid"></div>
   </section>
 
   <!-- BUILDER -->
   <section>
     <div class="sec-head"><span class="num">3</span><h2>Arma una sílaba <span class="ko">글자 만들기</span></h2></div>
-    <p class="sec-sub">Elige una consonante y una vocal. El bloque coreano se forma solo.</p>
+    <p class="sec-sub">Elige una consonante y una vocal. El bloque coreano se forma solo — toca el resultado para <b>oírlo</b> 🔊.</p>
     <div class="builder">
       <div class="stage">
         <div class="slot con-slot" id="conSlot"><span class="ph">consonante</span></div>
@@ -208,6 +211,7 @@
 
   <footer>
     <p><span class="tag">OJO</span> &nbsp;La <b>ㅇ</b> es muda al inicio (solo "sostiene" la vocal), pero suena <b>ng</b> al final de sílaba. La <b>ㅓ</b> y la <b>ㅗ</b> suenan parecido a una "o" — la ㅓ es más abierta. Y la <b>ㅡ</b> no existe en español: di una "u" pero con los labios estirados, sin redondear.</p>
+    <p style="margin-top:14px;font-size:13px;opacity:.85">🔊 El audio usa la voz coreana de tu navegador. Funciona mejor en <b>Chrome</b> o <b>Safari</b>; si no suena, instala una voz coreana en tu sistema.</p>
   </footer>
 
 </div>
@@ -244,6 +248,27 @@ const VOWS = [
 
 let selCon = null, selVow = null;
 
+/* ---- pronunciación (Web Speech API, sin servidor) ---- */
+const SPK = '<svg class="spk" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>';
+let koVoice = null;
+function pickKoVoice(){
+  if(typeof speechSynthesis==='undefined') return;
+  const vs = speechSynthesis.getVoices();
+  koVoice = vs.find(v=>v.lang==='ko-KR') || vs.find(v=>v.lang && v.lang.toLowerCase().startsWith('ko')) || null;
+}
+if(typeof speechSynthesis!=='undefined'){
+  pickKoVoice();
+  speechSynthesis.onvoiceschanged = pickKoVoice;
+}
+function speak(text){
+  if(typeof speechSynthesis==='undefined' || !text) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang='ko-KR'; u.rate=0.8;
+  if(koVoice) u.voice=koVoice;
+  speechSynthesis.speak(u);
+}
+
 function cardHTML(item){
   return `<div class="top"><span class="glyph">${item.g}</span><span class="name">${item.name}</span></div>
           <div class="sound">${item.sound}</div><div class="hint">${item.hint}</div>`;
@@ -272,8 +297,8 @@ function buildChips(arr,mountId,kind){
 
 function compose(ch,ju){ return String.fromCharCode(0xAC00 + (ch*21 + ju)*28); }
 
-function selectCon(i){ selCon=i; refresh(); }
-function selectVow(i){ selVow=i; refresh(); }
+function selectCon(i){ selCon=i; refresh(); speak(compose(CONS[i].ch, 0)); }
+function selectVow(i){ selVow=i; refresh(); speak(compose(11, VOWS[i].ju)); }
 
 function refresh(){
   // cards
@@ -295,7 +320,7 @@ function refresh(){
     let say=CONS[selCon].on + VOWS[selVow].nu;
     if(say==='') say=VOWS[selVow].nu;
     r.classList.remove('empty');
-    r.innerHTML=`<span class="syl">${syl}</span><span class="say">suena «<span>${say}</span>»</span>`;
+    r.innerHTML=`<span class="syl">${syl}</span><span class="say">suena «<span>${say}</span>»${SPK}</span>`;
   }else{
     r.classList.add('empty');
     r.innerHTML='<span class="syl">가</span><span class="say">elige arriba</span>';
@@ -303,6 +328,9 @@ function refresh(){
 }
 
 document.getElementById('reset').addEventListener('click',()=>{selCon=null;selVow=null;refresh();});
+document.getElementById('result').addEventListener('click',()=>{
+  if(selCon!==null && selVow!==null) speak(compose(CONS[selCon].ch, VOWS[selVow].ju));
+});
 
 buildGrid(CONS,'conGrid','con');
 buildGrid(VOWS,'vowGrid','vow');
